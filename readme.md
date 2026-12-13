@@ -120,6 +120,8 @@ The browser expands `x1` into the configured UTM fields after consent. Your web 
 
 See the [short campaign links guide](https://jasenf.github.io/attribution-tracker.js/short-campaign-links.html) for the complete setup, custom parameter names, and verification steps.
 
+Analytics apps that read only the URL will miss mapped UTMs because the short URL stays unchanged. Pass the expanded campaign values before the first page-view request. See [Track the landing page in GA4 with mapped UTMs](https://jasenf.github.io/attribution-tracker.js/short-campaign-links.html#analytics-handoff) for the setup, tag order, and verification.
+
 ## Configuration
 
 ```javascript

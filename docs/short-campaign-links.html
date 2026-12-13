@@ -50,7 +50,73 @@ https://example.com/pricing?at=li1</code></pre><p>After consent, <code>tracker.g
 <li>Unknown or empty codes add no mapped fields. Normal UTM, click-ID, and referrer capture continues.</li>
 <li>The short code is not stored as its own field by default. Add <code>additionalParams: ['at']</code> if you need it.</li>
 </ul><p>To use a different query parameter, add <code>campaignParam: 'campaign'</code> to the initialization options and share <code>?campaign=x1</code>. Mappings and normal capture use the same consent and storage settings.</p></section>
-<section><h2>What still needs an integration</h2><p>Analytics tools that read UTMs directly from the address bar will see the short URL. Pass expanded values from the tracker through the tool's supported integration if you need them there. The library makes no network requests and does not send campaign data itself. The <a href="form-attribution.html">HTML form guide</a> shows how to pass selected fields into a submission.</p><p>A path such as <code>/x/1</code> requires your host to serve a page that loads the library at that address. This feature reads a query parameter on an existing page; it does not add server routes.</p></section>
+<section id="analytics-handoff"><h2>Track the landing page in GA4 with mapped UTMs</h2>
+<p>With <code>?at=x1</code>, GA4 cannot read the mapped UTMs from the URL. Give GA4 the expanded campaign values before it sends the landing page's first <code>page_view</code>. The browser page can already be loaded; what matters is that the GA4 hit has not been sent yet.</p>
+<p>The example below replaces the usual Google tag snippet. Load your mapping configuration before it, replace both measurement-ID placeholders, and remove the old GA4 configuration call. It reads the current page's resolved UTM values from the tracker and sends one page view through the initial <code>gtag('config', ...)</code> call. No lead submission or custom event is needed.</p>
+<pre><code>&lt;!-- Load the library and /js/attribution-config.js as shown above. --&gt;
+&lt;!-- Replace your existing GA4 snippet with this; do not add a second one. --&gt;
+&lt;script async src=&quot;https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { dataLayer.push(arguments); }
+  gtag('js', new Date());
+
+  let landingPageSent = false;
+
+  function trackLandingPage() {
+    // Replace these checks with your consent manager's current decisions.
+    if (!tracker.hasConsent() || window.analyticsConsent !== true) return;
+    if (landingPageSent) return;
+
+    tracker.initialize();
+    // Resolve this visit through the library, without stored first-touch values.
+    const current = tracker.captureCurrentData({});
+    const campaign = {};
+    const fields = {
+      utm_source: 'campaign_source',
+      utm_medium: 'campaign_medium',
+      utm_campaign: 'campaign_name',
+      utm_content: 'campaign_content',
+      utm_term: 'campaign_term'
+    };
+
+    for (const [utm, ga4Field] of Object.entries(fields)) {
+      const value = current[utm];
+      if (typeof value === 'string' &amp;&amp; value) campaign[ga4Field] = value;
+    }
+
+    landingPageSent = true;
+    // This initial config sends the page_view with the expanded campaign.
+    gtag('config', 'G-XXXXXXXXXX', {
+      ...campaign,
+      page_location: window.location.href,
+      page_title: document.title
+    });
+  }
+
+  trackLandingPage();
+  // Also call trackLandingPage() from your CMP's consent-granted callback.
+&lt;/script&gt;</code></pre>
+<p>The tracker uses the consent callback configured in step 2. The <code>window.analyticsConsent</code> flag stands in for your consent manager's analytics decision. Connect the checks and consent-granted callback to its actual API, and keep your site's Google Consent Mode setup in place if you use it. This example waits for affirmative consent before configuring GA4. If consent arrives later, call <code>trackLandingPage()</code> while still on the landing page. Repeated calls on that document do not send another page view. A visit that ends before consent is granted is not measured by this example.</p>
+<p>For <code>?at=x1</code>, this sends <code>campaign_source: 'twitter'</code>, <code>campaign_medium: 'social'</code>, and <code>campaign_name: 'curates'</code>. Explicit URL UTMs take precedence, including an empty parameter preventing its mapped fallback. The example leaves the address bar and reported page URL unchanged. Unknown codes add no campaign overrides; GA4 handles the ordinary URL and referrer.</p>
+<p>The sample uses <code>tracker.captureCurrentData({})</code> to apply the library's mappings and explicit-UTM precedence to this URL. Passing an empty object tells capture to resolve without previously stored fields; this method returns the current capture without storing it and does not check consent itself, so the sample checks <code>tracker.hasConsent()</code> first. By comparison, <code>tracker.getUtmParameters()</code> returns stored first-touch values and may describe an earlier visit. The tracker continues keeping first-touch data separately. A return visit with <code>?at=li1</code> must send the current <code>li1</code> campaign to GA4, even when the tracker still holds <code>x1</code>.</p>
+<p>Google documents these native <a href="https://developers.google.com/analytics/devguides/collection/ga4/reference/config">campaign configuration fields</a>: <code>utm_source</code> becomes <code>campaign_source</code>, <code>utm_medium</code> becomes <code>campaign_medium</code>, <code>utm_campaign</code> becomes <code>campaign_name</code>, <code>utm_content</code> becomes <code>campaign_content</code>, and <code>utm_term</code> becomes <code>campaign_term</code>. They supply campaign information to GA4; its reporting attribution rules still apply.</p>
+<h3>If GA4 already sent the page view</h3>
+<p>A later event with custom UTM properties does not update the page view already sent. Sending another <code>page_view</code> adds another view. Fix the initial tag order so the expanded campaign is present on the first hit.</p>
+<p>If your setup must configure GA4 before the mappings are ready, set <code>send_page_view: false</code> in that initial configuration and send one manual <code>page_view</code> with the resolved campaign fields when ready. Follow Google's <a href="https://developers.google.com/analytics/devguides/collection/ga4/views">manual page-view instructions</a>; browser-history page views from Enhanced Measurement require separate control. Use one page-view strategy per page.</p>
+<h3>GTM and other analytics apps</h3>
+<p>If GTM or a site plugin owns GA4, change that existing integration instead of adding the direct snippet above. Resolve the current URL's campaign before its Google tag sends the first page view, and map the values to the same <code>campaign_*</code> configuration fields. Pushing values to the data layer after the tag fires cannot update that hit. The <a href="google-tag-manager.html">GTM form recipe</a> uses stored first-touch values and is not a replacement for this current-visit page-view setup.</p>
+<p>Other analytics apps also need the expanded UTMs through their supported page-view or campaign API before the initial page-view request. If an app only detects campaigns from URL parameters and offers no suitable override, use full UTM links or a redirect that expands the code before the destination page loads.</p>
+<h3>Verify the page-view request</h3>
+<ol>
+<li>In a fresh test session, open <code>?at=x1</code> and grant consent. Inspect the outgoing GA4 collection request and DebugView, using your normal debug setup. Confirm exactly one <code>page_view</code> and campaign values <code>twitter</code>, <code>social</code>, and <code>curates</code>.</li>
+<li>Test <code>?at=x1&amp;utm_campaign=special</code>. Confirm the page view uses <code>special</code>.</li>
+<li>Keep existing tracker storage and load <code>?at=li1</code> in a new document. Confirm GA4 receives <code>linkedin</code> and <code>launch</code>, while the tracker's first-touch fields retain their earlier values.</li>
+<li>Test a URL without a code, an unknown code, and full UTM parameters. Confirm there are no stale campaign overrides.</li>
+<li>With consent denied, confirm this snippet sends no page view. Grant consent on the same page and call the handler twice; confirm it queues only one page view.</li>
+</ol>
+</section>
+<section><h2>Forms and custom paths</h2><p>The <a href="form-attribution.html">HTML form guide</a> shows how to pass selected fields into a submission.</p><p>A path such as <code>/x/1</code> requires your host to serve a page that loads the library at that address. This feature reads a query parameter on an existing page; it does not add server routes.</p></section>
 <section><h2>Verify on your site</h2><ol>
 <li>Use a fresh browser session or clear stored attribution. Visit <code>?at=x1</code> without consent and confirm no attribution is stored.</li>
 <li>Grant consent and initialize the tracker. Check that <code>getUtmParameters()</code> returns the three mapped fields and that the address bar is unchanged.</li>
