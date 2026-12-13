@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Use short campaign URLs with Attribution Tracker. Define UTM mappings in your own static JavaScript file and load them with ordinary script tags.">
+    <link rel="canonical" href="https://jasenf.github.io/attribution-tracker.js/short-campaign-links.html">
+    <title>Short campaign links with client-side UTM mappings | Attribution Tracker</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="guide">
+<nav aria-label="Site navigation"><a href="./">Demo</a><a href="guides.html">Guides</a><a href="https://github.com/jasenf/attribution-tracker.js">GitHub</a><a href="https://www.npmjs.com/package/@feech/attribution-tracker">npm</a></nav>
+<article>
+<header><p class="eyebrow">Guide</p><h1>Short campaign links with client-side UTM mappings</h1><p class="lede">Share a link such as <code>https://example.com/?at=x1</code>. Attribution Tracker resolves the code into source, medium, and campaign fields in the visitor's browser. You keep the mappings in your own JavaScript file.</p></header>
+<section><h2>1. Create your configuration file</h2><p>Save this as <code>/js/attribution-config.js</code> on your website. It is an ordinary static file. There is no server application or redirect endpoint to configure.</p><pre><code>window.attributionConfig = {
+    campaignMappings: {
+        x1: {
+            utm_source: &#x27;twitter&#x27;,
+            utm_medium: &#x27;social&#x27;,
+            utm_campaign: &#x27;curates&#x27;
+        },
+        li1: {
+            utm_source: &#x27;linkedin&#x27;,
+            utm_medium: &#x27;social&#x27;,
+            utm_campaign: &#x27;launch&#x27;
+        }
+    }
+};
+</code></pre><p>Add new codes to this object when you create campaigns, then publish the updated configuration through your site's usual process. Keep this file separate from the library so upgrades preserve your mappings. Mappings are public browser code; do not put secrets in them.</p></section>
+<section><h2>2. Load the scripts in order</h2><p>Load the library first, your configuration second, and the initialization code last. Use version 0.2.0 or later. These are ordinary script tags; no modules, imports, or build tools are required.</p><pre><code>&lt;script src=&quot;https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.2.0/dist/attribution-tracker.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;/js/attribution-config.js&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+  const tracker = new AttributionTracker({
+    ...window.attributionConfig,
+    consent: () =&gt; window.cookieConsent === true
+  });
+&lt;/script&gt;</code></pre><p>You can also download the browser build and serve it as <code>/js/attribution-tracker.js</code>. Adjust both script paths if your site is hosted in a subdirectory.</p><p>Connect the consent callback to your actual consent manager. If consent arrives after initialization, call <code>tracker.initialize()</code> while the campaign URL is still available. On withdrawal, call <code>tracker.clear()</code> and stop passing attribution to forms or analytics. The <a href="privacy-signals.html">consent guide</a> covers the lifecycle.</p></section>
+<section><h2>3. Share the short link</h2><pre><code>https://example.com/?at=x1
+https://example.com/pricing?at=li1</code></pre><p>After consent, <code>tracker.getUtmParameters()</code> for a fresh visit to the first link returns:</p><pre><code>{
+  utm_source: 'twitter',
+  utm_medium: 'social',
+  utm_campaign: 'curates'
+}</code></pre><p>The tracker keeps the original landing URL and does not redirect, reload, or rewrite the address bar. <a href="./?at=x1">Try x1 in the demo</a>; clear any previously stored demo attribution first.</p></section>
+<section><h2>Mapping and precedence rules</h2><ul>
+<li>Codes are case-sensitive: <code>x1</code> and <code>X1</code> are different codes.</li>
+<li>Mappings accept nonempty strings for <code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code>, and <code>utm_term</code>. Other fields and invalid values are ignored.</li>
+<li>Previously stored values retain the tracker's existing precedence. Later visits can fill missing fields, but do not replace stored fields.</li>
+<li>For fields that are not already stored, an explicit UTM parameter takes precedence over its mapped value. For example, <code>?at=x1&amp;utm_campaign=special</code> captures campaign <code>special</code>. An explicitly empty UTM parameter also prevents a mapped fallback for that field.</li>
+<li>Unknown or empty codes add no mapped fields. Normal UTM, click-ID, and referrer capture continues.</li>
+<li>The short code is not stored as its own field by default. Add <code>additionalParams: ['at']</code> if you need it.</li>
+</ul><p>To use a different query parameter, add <code>campaignParam: 'campaign'</code> to the initialization options and share <code>?campaign=x1</code>. Mappings and normal capture use the same consent and storage settings.</p></section>
+<section><h2>What still needs an integration</h2><p>Analytics tools that read UTMs directly from the address bar will see the short URL. Pass expanded values from the tracker through the tool's supported integration if you need them there. The library makes no network requests and does not send campaign data itself. The <a href="form-attribution.html">HTML form guide</a> shows how to pass selected fields into a submission.</p><p>A path such as <code>/x/1</code> requires your host to serve a page that loads the library at that address. This feature reads a query parameter on an existing page; it does not add server routes.</p></section>
+<section><h2>Verify on your site</h2><ol>
+<li>Use a fresh browser session or clear stored attribution. Visit <code>?at=x1</code> without consent and confirm no attribution is stored.</li>
+<li>Grant consent and initialize the tracker. Check that <code>getUtmParameters()</code> returns the three mapped fields and that the address bar is unchanged.</li>
+<li>Return with <code>?at=li1</code> and confirm the original stored fields remain. Clear storage before testing each independent campaign.</li>
+<li>Test <code>?at=x1&amp;utm_campaign=special</code> and an unknown code with ordinary UTMs. Confirm explicit values and normal capture work.</li>
+<li>Withdraw consent, clear storage, and confirm your form or analytics integration stops passing attribution.</li>
+</ol></section>
+</article>
+<footer><a href="guides.html">All guides</a> <a href="sitemap.xml">Sitemap</a></footer>
+</main>
+</body>
+</html>

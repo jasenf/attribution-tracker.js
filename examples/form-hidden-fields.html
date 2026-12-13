@@ -37,34 +37,52 @@
   <h1>Attach first-touch attribution to a form</h1>
   <p>
     Open this page with UTM parameters, such as
-    <code>?utm_source=newsletter&amp;utm_campaign=launch</code>, then submit the form.
+    <code>?utm_source=newsletter&amp;utm_campaign=launch</code>, allow attribution below,
+    then preview the form payload. This page displays the fields locally.
   </p>
+
+  <input id="attribution-consent" type="checkbox" style="display: inline; width: auto;">
+  <label for="attribution-consent" style="display: inline;">Allow attribution for this example</label>
+  <p>For your site, connect the consent callback to your consent manager.</p>
 
   <!-- Replace the action with your form or CRM endpoint. This shape also works with Formspree. -->
   <form id="lead-form" action="https://formspree.io/f/YOUR_FORM_ID" method="post">
-    <label for="email">Email</label>
-    <input id="email" name="email" type="email" value="reader@example.com" required>
+    <label for="email">Email (required)</label>
+    <input id="email" name="email" type="email" autocomplete="email" value="reader@example.com" required>
 
     <button type="submit">Preview submission</button>
   </form>
 
   <h2>Form payload</h2>
-  <pre id="payload">Submit the form to see its fields.</pre>
+  <pre id="payload" role="status">Preview the form to see its fields.</pre>
 
   <script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.1.1/dist/attribution-tracker.js"></script>
   <script>
-    const tracker = new AttributionTracker({
-      // Replace this with a callback connected to your consent manager.
-      consent: true
-    });
-
     const form = document.querySelector('#lead-form');
     const payload = document.querySelector('#payload');
+    const consentInput = document.querySelector('#attribution-consent');
+    const hasConsent = () => consentInput.checked === true &&
+      navigator.globalPrivacyControl !== true &&
+      navigator.doNotTrack !== '1';
+    let tracker;
+
+    function syncConsent() {
+      if (hasConsent()) {
+        tracker = new AttributionTracker({ consent: hasConsent });
+      } else {
+        tracker?.clear();
+        tracker = undefined;
+        attachAttributionFields(form, {});
+        payload.textContent = 'Attribution is off. Preview the form to see its fields.';
+      }
+    }
 
     function attachAttributionFields(targetForm, attribution) {
       targetForm.querySelectorAll('[data-attribution-field]').forEach((field) => field.remove());
 
-      for (const [key, value] of Object.entries(attribution || {})) {
+      for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'ref']) {
+        const value = attribution?.[key];
+        if (typeof value !== 'string' || !value) continue;
         const field = document.createElement('input');
         field.type = 'hidden';
         field.name = `attribution_${key}`;
@@ -74,8 +92,11 @@
       }
     }
 
+    consentInput.addEventListener('change', syncConsent);
+    syncConsent();
+
     form.addEventListener('submit', (event) => {
-      attachAttributionFields(form, tracker.getAll());
+      attachAttributionFields(form, hasConsent() && tracker ? tracker.getAll() : {});
 
       // Remove this line when the form is connected to a real endpoint.
       event.preventDefault();

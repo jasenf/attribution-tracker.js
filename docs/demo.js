@@ -1,7 +1,8 @@
 const tracker = new AttributionTracker({
     consent: true,
     useSessionStorage: true,
-    storageKey: 'attribution_tracker_demo'
+    storageKey: 'attribution_tracker_demo',
+    ...window.attributionConfig
 });
 
 const output = document.querySelector('#output');

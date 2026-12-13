@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import AttributionTracker from '../src/attribution-tracker.js';
 
 const originalGlobals = Object.fromEntries(
@@ -226,4 +228,113 @@ test('treats an explicit consent callback as authoritative', () => {
     const tracker = new AttributionTracker({ consent: () => true });
 
     assert.equal(tracker.getAll().utm_source, 'callback');
+});
+
+const campaignMappings = {
+    x1: {
+        utm_source: 'twitter', utm_medium: 'social', utm_campaign: 'curates',
+        utm_content: 'headline', utm_term: 'developers'
+    },
+    li1: { utm_source: 'linkedin', utm_medium: 'social', utm_campaign: 'launch' }
+};
+
+test('expands all five UTMs without changing the URL and infers ref', () => {
+    const url = 'https://example.com/pricing?at=x1';
+    installBrowser({ url });
+    const tracker = new AttributionTracker({ consent: true, campaignMappings });
+    assert.deepEqual(tracker.getUtmParameters(), campaignMappings.x1);
+    assert.equal(tracker.getRef(), 'Twitter');
+    assert.equal(tracker.getLandingPage(), url);
+    assert.equal(window.location.href, url);
+    assert.equal(tracker.getAll().at, undefined);
+});
+
+test('explicit UTMs including empty values override mappings', () => {
+    installBrowser({ url: 'https://example.com/?at=x1&utm_campaign=special&utm_medium=&ref=partner' });
+    const tracker = new AttributionTracker({ consent: true, campaignMappings });
+    assert.equal(tracker.getUtmParameters().utm_campaign, 'special');
+    assert.equal(tracker.getUtmParameters().utm_medium, '');
+    assert.equal(tracker.getUtmParameters().utm_source, 'twitter');
+    assert.equal(tracker.getRef(), 'partner');
+});
+
+test('mapped visits preserve stored values and fill missing fields in both storage modes', () => {
+    for (const useSessionStorage of [false, true]) {
+        const browser = installBrowser({ url: 'https://example.com/?utm_source=first' });
+        new AttributionTracker({ consent: true, useSessionStorage });
+        browser.setUrl('https://example.com/?at=x1');
+        let tracker = new AttributionTracker({ consent: true, useSessionStorage, campaignMappings });
+        assert.equal(tracker.getUtmParameters().utm_source, 'first');
+        assert.equal(tracker.getUtmParameters().utm_campaign, 'curates');
+        browser.setUrl('https://example.com/?at=li1&utm_campaign=override');
+        tracker = new AttributionTracker({ consent: true, useSessionStorage, campaignMappings });
+        assert.equal(tracker.getUtmParameters().utm_campaign, 'curates');
+        tracker.clear();
+        tracker.initialize();
+        assert.equal(tracker.getUtmParameters().utm_source, 'linkedin');
+    }
+});
+
+test('shorthand waits for consent and supports clearing after withdrawal', () => {
+    const browser = installBrowser({ url: 'https://example.com/?at=x1' });
+    let consent = false;
+    const tracker = new AttributionTracker({ consent: () => consent, campaignMappings });
+    assert.equal(browser.cookieJar.size, 0);
+    consent = true;
+    tracker.initialize();
+    assert.deepEqual(tracker.getUtmParameters(), campaignMappings.x1);
+    consent = false;
+    tracker.clear();
+    tracker.initialize();
+    assert.equal(tracker.getAll(), null);
+});
+
+test('unknown, empty, case-mismatched and inherited codes leave ordinary capture working', () => {
+    for (const code of ['unknown', '', 'X1', 'toString', '__proto__']) {
+        installBrowser({ url: `https://example.com/?at=${code}&utm_source=newsletter&gclid=abc` });
+        const tracker = new AttributionTracker({ consent: true, campaignMappings });
+        assert.deepEqual(tracker.getUtmParameters(), { utm_source: 'newsletter' });
+        assert.equal(tracker.getAdPlatformParameters().gclid, 'abc');
+    }
+});
+
+test('ignores invalid mappings and limits expansion to own UTM string fields', () => {
+    for (const mapping of [null, 'twitter', [], 42]) {
+        installBrowser({ url: 'https://example.com/?at=x1' });
+        const tracker = new AttributionTracker({ consent: true, campaignMappings: { x1: mapping } });
+        assert.deepEqual(tracker.getUtmParameters(), {});
+    }
+    installBrowser({ url: 'https://example.com/?at=x1' });
+    const mapping = Object.assign(Object.create({ utm_term: 'inherited' }), {
+        utm_source: 'twitter', utm_medium: 42, utm_campaign: '',
+        ref: 'override', landingPage: 'override', gclid: 'override'
+    });
+    const tracker = new AttributionTracker({ consent: true, campaignMappings: { x1: mapping } });
+    assert.deepEqual(tracker.getUtmParameters(), { utm_source: 'twitter' });
+    assert.equal(tracker.getRef(), 'Twitter');
+    assert.equal(tracker.getAdPlatformParameters().gclid, undefined);
+    assert.equal(tracker.getLandingPage(), window.location.href);
+});
+
+test('supports a custom campaign parameter and optional code capture', () => {
+    installBrowser({ url: 'https://example.com/?campaign=x1' });
+    const tracker = new AttributionTracker({
+        consent: true, campaignParam: 'campaign', campaignMappings,
+        additionalParams: ['campaign']
+    });
+    assert.deepEqual(tracker.getUtmParameters(), campaignMappings.x1);
+    assert.equal(tracker.getAll().campaign, 'x1');
+});
+
+test('plain script-tag setup loads the browser build and site configuration', () => {
+    installBrowser({ url: 'https://example.com/?at=x1' });
+    const context = vm.createContext({ window, document, navigator, sessionStorage, URL, URLSearchParams });
+    vm.runInContext(readFileSync(new URL('../docs/attribution-tracker.js', import.meta.url), 'utf8'), context);
+    vm.runInContext(readFileSync(new URL('../docs/attribution-config.js', import.meta.url), 'utf8'), context);
+    const data = vm.runInContext(`new window.AttributionTracker({
+        ...window.attributionConfig, consent: true
+    }).getUtmParameters()`, context);
+    assert.deepEqual(JSON.parse(JSON.stringify(data)), {
+        utm_source: 'twitter', utm_medium: 'social', utm_campaign: 'curates'
+    });
 });

@@ -26,7 +26,7 @@ Use Attribution Tracker when you need to keep the first marketing touch in the b
 ### Script tag
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.1.1/dist/attribution-tracker.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.2.0/dist/attribution-tracker.js"></script>
 <script>
   const tracker = new AttributionTracker({
     consent: () => window.cookieConsent === true
@@ -87,6 +87,39 @@ The default parameters are:
 
 If `ref` is absent, the tracker can infer a short label from a supported click ID, a known `utm_source`, or an external referrer. An explicit `ref` always wins. `ref` is separate from `referrer`, which contains the original `document.referrer` URL.
 
+## Short campaign links
+
+Share `https://example.com/?at=x1` instead of a full UTM query string. Keep your mappings in your own `/js/attribution-config.js` file:
+
+```javascript
+window.attributionConfig = {
+  campaignMappings: {
+    x1: {
+      utm_source: 'twitter',
+      utm_medium: 'social',
+      utm_campaign: 'curates'
+    }
+  }
+};
+```
+
+Load the library, your configuration, and then initialize it:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.2.0/dist/attribution-tracker.js"></script>
+<script src="/js/attribution-config.js"></script>
+<script>
+  const tracker = new AttributionTracker({
+    ...window.attributionConfig,
+    consent: () => window.cookieConsent === true
+  });
+</script>
+```
+
+The browser expands `x1` into the configured UTM fields after consent. Your web host serves ordinary static files; no backend or library edits are needed. Explicit URL UTMs override mapped fields, and previously stored values retain precedence. The URL stays unchanged.
+
+See the [short campaign links guide](https://jasenf.github.io/attribution-tracker.js/short-campaign-links.html) for the complete setup, custom parameter names, and verification steps.
+
 ## Configuration
 
 ```javascript
@@ -107,6 +140,8 @@ const tracker = new AttributionTracker({
 | --- | --- | --- |
 | `cookieDuration` | `30` | Number of days before the first-party cookie expires. |
 | `useSessionStorage` | `false` | Store data in `sessionStorage` instead of a cookie. |
+| `campaignParam` | `at` | Query parameter containing a campaign code. |
+| `campaignMappings` | `{}` | Map case-sensitive codes to objects containing UTM string values. |
 | `additionalParams` | `[]` | Extra query parameters to capture. |
 | `storageKey` | `attribution_data` | Cookie or session storage key. |
 | `consent` | `undefined` | A boolean or callback that supplies the current consent decision. |

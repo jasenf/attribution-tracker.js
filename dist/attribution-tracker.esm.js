@@ -1,4 +1,4 @@
-/** Attribution Tracker v0.1.1 | MIT License | https://github.com/jasenf/attribution-tracker.js */
+/** Attribution Tracker v0.2.0 | MIT License | https://github.com/jasenf/attribution-tracker.js */
 class AttributionTracker {
     constructor(config = {}) {
         if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -9,6 +9,8 @@ class AttributionTracker {
             cookieDuration: 30,
             useSessionStorage: false,
             additionalParams: [],
+            campaignParam: 'at',
+            campaignMappings: {},
             storageKey: 'attribution_data',
             consent: undefined,
             requireConsent: true,
@@ -167,6 +169,8 @@ class AttributionTracker {
         Object.values(this.adPlatformParams).flat().forEach(captureIfNew);
         this.config.additionalParams.forEach(captureIfNew);
 
+        this.expandCampaignMapping(data, existingData, urlParams);
+
         if (!existingData.referrer && document.referrer) {
             data.referrer = document.referrer;
         }
@@ -178,6 +182,28 @@ class AttributionTracker {
 
         this.inferRef(data, existingData);
         return data;
+    }
+
+    expandCampaignMapping(data, existingData, urlParams) {
+        const code = urlParams.get(this.config.campaignParam);
+        const mappings = this.config.campaignMappings;
+        if (!code || !mappings || typeof mappings !== 'object' ||
+            !Object.prototype.hasOwnProperty.call(mappings, code)) {
+            return;
+        }
+
+        const mapping = mappings[code];
+        if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) {
+            return;
+        }
+
+        for (const param of this.utmParams) {
+            if (!existingData[param] && !urlParams.has(param) &&
+                Object.prototype.hasOwnProperty.call(mapping, param) &&
+                typeof mapping[param] === 'string' && mapping[param]) {
+                data[param] = mapping[param];
+            }
+        }
     }
 
     inferRef(data, existingData) {

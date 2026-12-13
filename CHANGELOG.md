@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.0
+
+- Added client-side campaign mappings: expand `?at=code` into configured UTM fields without redirects or backend code.
+- Added a configurable campaign parameter, mapping validation, and precedence tests.
+- Added a script-tag setup guide and a shorthand link in the live demo.
+
 ## 0.1.1
 
 - Pinned the jsDelivr script-tag example to the GitHub release so a stale unversioned CDN lookup cannot break installation.

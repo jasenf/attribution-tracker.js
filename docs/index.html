@@ -33,6 +33,7 @@
                 <p>Choose an example or edit the URL parameters yourself. The page reloads with test attribution values.</p>
             </div>
             <div class="links">
+                <a href="?at=x1">Short campaign link</a>
                 <a href="?utm_source=newsletter&utm_medium=email&utm_campaign=demo&ref=partner">Newsletter</a>
                 <a href="?utm_source=google&utm_medium=cpc&utm_campaign=demo&gclid=test-123">Google Ads</a>
                 <a href="?utm_source=reddit&utm_medium=social&utm_campaign=demo&rdt_cid=test-456">Reddit</a>
@@ -51,7 +52,7 @@
             <article class="card code-card">
                 <h2>Use it</h2>
                 <p>Your consent manager should supply the real consent value.</p>
-                <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.1.1/dist/attribution-tracker.js"&gt;&lt;/script&gt;
+                <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.2.0/dist/attribution-tracker.js"&gt;&lt;/script&gt;
 &lt;script&gt;
   const tracker = new AttributionTracker({
     consent: () =&gt; window.cookieConsent === true
@@ -66,6 +67,7 @@
         <footer><a href="sitemap.xml">Sitemap</a></footer>
     </main>
     <script src="attribution-tracker.js"></script>
+    <script src="attribution-config.js"></script>
     <script src="demo.js"></script>
 </body>
 </html>
