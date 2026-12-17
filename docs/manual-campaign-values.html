@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Set UTM campaign values directly from JavaScript with Attribution Tracker. Check consent, update selected fields, and verify the saved values.">
+    <link rel="canonical" href="https://jasenf.github.io/attribution-tracker.js/manual-campaign-values.html">
+    <title>Set campaign values manually in JavaScript | Attribution Tracker</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="guide">
+        <nav aria-label="Site navigation">
+            <a href="./">Demo</a>
+            <a href="guides.html">Guides</a>
+            <a href="https://github.com/jasenf/attribution-tracker.js">GitHub</a>
+            <a href="https://www.npmjs.com/package/@feech/attribution-tracker">npm</a>
+        </nav>
+
+        <article>
+            <header>
+                <h1>Set campaign values manually in JavaScript</h1>
+                <p class="lede">If your page already knows which campaign it belongs to, pass the UTM values to Attribution Tracker as a JavaScript object. For example, a dedicated partner landing page can set its source and campaign even when the URL has no query parameters.</p>
+                <p class="byline">Attribution Tracker project guide for version 0.2.0. Prepared with AI assistance and checked against the <a href="https://github.com/jasenf/attribution-tracker.js/blob/v0.2.0/src/attribution-tracker.js">versioned source</a>.</p>
+            </header>
+
+            <section>
+                <h2>Save campaign values after consent</h2>
+                <p>Use <code>storeData()</code> after initializing the tracker. This example assumes your consent manager sets <code>window.cookieConsent</code>. Call <code>setCampaign()</code> again from the consent manager's callback if the visitor grants consent after the page loads.</p>
+                <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/jasenf/attribution-tracker.js@v0.2.0/dist/attribution-tracker.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const campaign = {
+    utm_source: 'partner_newsletter',
+    utm_medium: 'email',
+    utm_campaign: 'spring_webinar'
+  };
+
+  const hasConsent = () =&gt;
+    window.cookieConsent === true &amp;&amp;
+    navigator.globalPrivacyControl !== true &amp;&amp;
+    navigator.doNotTrack !== '1';
+
+  function setCampaign() {
+    if (!hasConsent()) return;
+
+    const tracker = new AttributionTracker({ consent: hasConsent });
+    tracker.storeData({
+      ...tracker.getAll(),
+      ...campaign
+    });
+
+    return tracker.getUtmParameters();
+  }
+
+  setCampaign();
+&lt;/script&gt;</code></pre>
+                <p><code>storeData()</code> replaces the stored object and relies on the caller to check consent. Spreading <code>tracker.getAll()</code> first carries over fields such as the original landing page and referrer. The keys in <code>campaign</code> overwrite any saved values for those same keys. You can also include <code>utm_content</code> and <code>utm_term</code>.</p>
+                <p>If your page already has a tracker instance, use that same instance for the write so it goes to the same cookie or session storage entry. Check its consent decision before calling <code>storeData()</code>.</p>
+            </section>
+
+            <section>
+                <h2>Decide whether to overwrite an earlier campaign</h2>
+                <p>Use the example as written when your page's values should take precedence. If they should apply only as a fallback, add this check after creating the tracker and before calling <code>storeData()</code>. It keeps an earlier campaign together by skipping the entire manual write whenever the tracker already has a nonempty UTM value.</p>
+                <pre><code>const savedCampaign = tracker.getUtmParameters() || {};
+if (Object.values(savedCampaign).some(Boolean)) return savedCampaign;</code></pre>
+            </section>
+
+            <section>
+                <h2>Check the saved values</h2>
+                <ol>
+                    <li>Open the page without a query string in a fresh private browsing session. Before granting consent, run <code>setCampaign()</code> in the console. It should return <code>undefined</code> and leave storage untouched.</li>
+                    <li>Grant consent and run <code>setCampaign()</code>. The returned object should include <code>utm_campaign: 'spring_webinar'</code> and the source and medium from the example.</li>
+                    <li>On another page of the same site with the same tracker settings, read <code>tracker.getUtmParameters()</code> to confirm the campaign is still available. If you use session storage, keep the test in the same tab.</li>
+                </ol>
+                <p>To include the saved values in a lead submission, follow the <a href="form-attribution.html">HTML form guide</a>.</p>
+            </section>
+        </article>
+
+        <footer><a href="guides.html">All guides</a> <a href="sitemap.xml">Sitemap</a></footer>
+    </main>
+</body>
+</html>
